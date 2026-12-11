@@ -14,7 +14,8 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash(python *), Bash(.venv/*), Bas
 
 Папка с роликами (одна подпапка — один ролик: `video.mp4`, `title.txt`, `description.txt`,
 `topic.txt`) → `library.scan` → `checks.check_all` → `planner.build_queue` (слоты из `config.yaml`,
-одна тема не подряд) → `youtube.upload` (private + publishAt) → `state.json`.
+одна тема не подряд) → `youtube.upload` (private + publishAt) → `state.json`. `core.sync` сверяет
+библиотеку с каналом по названию и отмечает выложенные в `state.json` (`source: channel`).
 
 | Файл | За что отвечает |
 |---|---|
@@ -22,8 +23,8 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash(python *), Bash(.venv/*), Bas
 | `autopilot/library.py` | Сканирование папки с роликами |
 | `autopilot/checks.py` | Правила YouTube: 100 символов в названии, 5000 байт в описании, `<` `>`, 15 хештегов, Shorts до 3 минут и не горизонтальные |
 | `autopilot/planner.py` | Слоты расписания, `MIN_LEAD` = 1 час, чередование тем |
-| `autopilot/youtube.py` | Вход Google OAuth (`secrets/`), тело запроса и загрузка |
-| `autopilot/core.py` | Общий сценарий: snapshot, dry_run, upload_next |
+| `autopilot/youtube.py` | Вход Google OAuth (`secrets/`), права upload + readonly, тело запроса, загрузка, список роликов канала |
+| `autopilot/core.py` | Общий сценарий: snapshot, dry_run, upload_next, sync (сверка с каналом) |
 | `autopilot/__main__.py` | Командная строка |
 | `app.py`, `templates/`, `static/` | Страница на Flask, 127.0.0.1:5000 (`AUTOPILOT_PORT` меняет порт) |
 | `demo/make_demo.py` | Демо-библиотека: 7 роликов, два с ошибками (нужен ffmpeg) |
@@ -59,6 +60,10 @@ python -m venv .venv
   прокси могут вернуть чужую ошибку: проверяй браузером или `curl --noproxy '*'`.
 - `LoginNeeded` — нет `secrets/client_secret.json` или истёк вход (в режиме Testing вход живёт
   7 дней): `python -m autopilot login`.
+- `insufficientPermissions` — в `token.json` старый набор прав: `credentials()` сам просит новый
+  вход, если в `SCOPES` прав больше, чем в токене; вручную — `python -m autopilot login`.
+- Сверка нашла меньше, чем есть на канале — сравни названия: `core.norm_title` убирает хештеги,
+  кавычки, регистр и лишние пробелы, остальное должно совпадать.
 - `quotaExceeded` — дневная квота загрузок (100 в день на проект), продолжить завтра.
 - Ролик "не пройдёт" — замечания в карточке; это ошибки `checks.py`, а не YouTube.
 
@@ -73,6 +78,6 @@ python -m venv .venv
 
 ## Нельзя без явного "да" пользователя
 
-- Настоящая загрузка: кнопка "Загрузить" или `upload --yes`. Сначала — пробный прогон и вопрос.
+- Настоящая загрузка: кнопка "Загрузить" или `upload --yes`. Сначала — сверка с каналом, пробный прогон и вопрос.
 - Коммит и push. Создание репозитория на GitHub.
 - Удаление роликов на YouTube и правка `state.json` руками.
