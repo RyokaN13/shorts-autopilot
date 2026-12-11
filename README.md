@@ -93,6 +93,7 @@ python app.py                   # http://127.0.0.1:5000
 3. Google Auth Platform (OAuth consent screen) → тип аудитории **External**, режим **Testing**; в Test users добавить аккаунт, которому принадлежит канал.
 4. Clients → Create client → тип **Desktop app** → скачать JSON.
 5. Сохранить его как `secrets/client_secret.json` и выполнить `python -m autopilot login` — откроется браузер, нужно разрешить доступ.
+   Открылся не тот браузер — `python -m autopilot login --no-browser` напечатает ссылку, её можно открыть в любом браузере на этом компьютере.
 
 Папка `secrets/` в git не попадает (`.gitignore`).
 
@@ -103,7 +104,7 @@ python -m autopilot check                 # проверить ролики
 python -m autopilot plan                  # очередь с датами
 python -m autopilot upload --dry-run -n 3 # что ушло бы на YouTube
 python -m autopilot upload -n 1 --yes     # загрузить ближайший ролик
-python -m autopilot login                 # войти в Google заново
+python -m autopilot login [--no-browser]  # войти в Google: браузер или ссылка
 python -m pytest -q                       # проверки
 ```
 

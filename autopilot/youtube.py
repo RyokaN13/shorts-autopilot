@@ -36,8 +36,11 @@ def build_body(video: Video, publish_at: datetime, cfg: Config) -> dict:
     }
 
 
-def credentials(secrets_dir: Path, interactive: bool = True):
-    """token.json, если он ещё жив; иначе вход в браузере по client_secret.json."""
+def credentials(secrets_dir: Path, interactive: bool = True, open_browser: bool = True):
+    """token.json, если он ещё жив; иначе вход в браузере по client_secret.json.
+
+    open_browser=False — напечатать ссылку, чтобы открыть её в нужном браузере.
+    """
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
@@ -61,7 +64,11 @@ def credentials(secrets_dir: Path, interactive: bool = True):
     if not interactive:
         raise LoginNeeded("Нужен вход в Google: python -m autopilot login")
     flow = InstalledAppFlow.from_client_secrets_file(str(client), SCOPES)
-    creds = flow.run_local_server(port=0, open_browser=True)
+    creds = flow.run_local_server(
+        port=0, open_browser=open_browser,
+        authorization_prompt_message="Откройте ссылку в браузере, где вы вошли в аккаунт канала:\n{url}",
+        success_message="Вход выполнен. Окно можно закрыть.",
+    )
     secrets_dir.mkdir(parents=True, exist_ok=True)
     token.write_text(creds.to_json(), encoding="utf-8")
     return creds

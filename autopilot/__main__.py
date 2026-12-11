@@ -4,7 +4,7 @@
   plan                  показать очередь
   upload --dry-run -n 3 что ушло бы на YouTube, без загрузки
   upload -n 1 --yes     загрузить ближайшие ролики очереди
-  login                 войти в Google (откроется браузер)
+  login [--no-browser]  войти в Google (браузер или ссылка)
 """
 import argparse
 import json
@@ -33,14 +33,15 @@ def main(argv=None) -> int:
     up.add_argument("-n", type=int, default=1, help="сколько роликов загрузить")
     up.add_argument("--dry-run", action="store_true", help="только показать, ничего не загружать")
     up.add_argument("--yes", action="store_true", help="подтверждение настоящей загрузки")
-    sub.add_parser("login")
+    lg = sub.add_parser("login")
+    lg.add_argument("--no-browser", action="store_true", help="не открывать браузер, напечатать ссылку")
     a = ap.parse_args(argv)
 
     cfg = config_mod.load(a.config)
     print(f"Настройки: {cfg.path.name} · библиотека: {cfg.library}")
 
     if a.cmd == "login":
-        youtube.credentials(cfg.secrets_dir, interactive=True)
+        youtube.credentials(cfg.secrets_dir, interactive=True, open_browser=not a.no_browser)
         print("Вход выполнен, токен сохранён в", cfg.secrets_dir)
         return 0
 
