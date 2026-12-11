@@ -1,0 +1,6 @@
+flask>=3.0
+pyyaml>=6.0
+tzdata                       # часовые пояса для zoneinfo на Windows
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2
+pytest>=8.0

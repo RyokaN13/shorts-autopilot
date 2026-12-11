@@ -1,0 +1,18 @@
+# окружение
+.venv/
+__pycache__/
+.pytest_cache/
+
+# ключи Google — никогда не в git
+secrets/
+client_secret*.json
+token.json
+
+# личные настройки, состояние и видео
+config.yaml
+state.json
+demo/state.json
+demo/library/
+videos/
+*.mp4
+*.tmp
