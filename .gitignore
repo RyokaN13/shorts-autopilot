@@ -11,7 +11,11 @@ token.json
 # личные настройки, состояние и видео
 config.yaml
 state.json
+stats.json
 demo/state.json
+demo/stats.json
+.cache/
+autopilot.log
 demo/library/
 videos/
 *.mp4

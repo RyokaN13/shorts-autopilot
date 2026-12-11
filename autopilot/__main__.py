@@ -4,7 +4,8 @@
   plan                  показать очередь
   upload --dry-run -n 3 что ушло бы на YouTube, без загрузки
   upload -n 1 --yes     загрузить ближайшие ролики очереди
-  sync [--no-browser]   сверить с каналом: что уже выложено
+  sync [--no-browser]   сверить с каналом: что уже выложено, статистика
+  skip KEY [-r причина] не выкладывать ролик (unskip KEY — вернуть)
   login [--no-browser]  войти в Google (браузер или ссылка)
 """
 import argparse
@@ -36,6 +37,11 @@ def main(argv=None) -> int:
     up.add_argument("--yes", action="store_true", help="подтверждение настоящей загрузки")
     sy = sub.add_parser("sync")
     sy.add_argument("--no-browser", action="store_true", help="при входе напечатать ссылку")
+    sk = sub.add_parser("skip")
+    sk.add_argument("key", help="имя папки ролика")
+    sk.add_argument("-r", "--reason", default="", help="почему не выкладывать")
+    us = sub.add_parser("unskip")
+    us.add_argument("key", help="имя папки ролика")
     lg = sub.add_parser("login")
     lg.add_argument("--no-browser", action="store_true", help="не открывать браузер, напечатать ссылку")
     a = ap.parse_args(argv)
@@ -46,6 +52,15 @@ def main(argv=None) -> int:
     if a.cmd == "login":
         youtube.credentials(cfg.secrets_dir, interactive=True, open_browser=not a.no_browser)
         print("Вход выполнен, токен сохранён в", cfg.secrets_dir)
+        return 0
+
+    if a.cmd == "skip":
+        core.skip(cfg, a.key, a.reason)
+        print(f"{a.key}: не выкладывать — убран из очереди")
+        return 0
+    if a.cmd == "unskip":
+        core.unskip(cfg, a.key)
+        print(f"{a.key}: возвращён в очередь")
         return 0
 
     if a.cmd == "sync":
@@ -69,7 +84,8 @@ def main(argv=None) -> int:
 
     if a.cmd == "plan":
         for item in snap.queue:
-            mark = {"uploaded": "на YouTube", "planned": "в очереди", "blocked": "НЕ ПРОЙДЁТ"}[item.status]
+            mark = {"uploaded": "на YouTube", "planned": "в очереди", "blocked": "НЕ ПРОЙДЁТ",
+                    "skipped": "не выкладывать"}[item.status]
             topic = f" [{item.video.topic}]" if item.video.topic else ""
             print(f"{when(item.publish_at):18} {mark:10} {item.video.title or item.video.key}{topic}")
         return 0

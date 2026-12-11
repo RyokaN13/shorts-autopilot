@@ -109,3 +109,14 @@ def test_match_channel_ignores_hashtags_quotes_case_and_spaces():
     pairs, rest = match_channel(lib, channel)
     assert [(v.key, c["id"]) for v, c in pairs] == [("1", "A")]
     assert [c["id"] for c in rest] == ["B"]
+
+
+def test_skipped_video_leaves_queue_and_next_takes_its_slot(tmp_path):
+    c = cfg(tmp_path)
+    st = State(c.state_file)
+    st.skip("a", "не получился")
+    st.save()
+    st = State(c.state_file)  # перечитываем: исключение сохраняется в state.json
+    q = build_queue([video("a", tmp=tmp_path), video("b", tmp=tmp_path)], {"a": [], "b": []}, st, c, NOW)
+    assert [(i.video.key, i.status) for i in q] == [("b", "planned"), ("a", "skipped")]
+    assert q[0].publish_at.strftime("%a %d") == "Mon 14"

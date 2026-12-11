@@ -28,6 +28,14 @@ class Config:
     category_id: str
     made_for_kids: bool
     default_tags: list[str] = field(default_factory=list)
+    stats_file: Path | None = None   # статистика с YouTube; по умолчанию рядом с state_file
+    cache_dir: Path = ROOT / ".cache"  # превью и результаты ffprobe
+    days_ahead: int = 7              # автопилот держит загруженными ролики на столько дней вперёд
+    demo: bool = False               # демо-настройки: обращения к YouTube выключены
+
+    def __post_init__(self):
+        if self.stats_file is None:
+            self.stats_file = self.state_file.with_name("stats.json")
 
 
 def _resolve(base: Path, value: str) -> Path:
@@ -73,4 +81,8 @@ def load(path: str | Path | None = None) -> Config:
         category_id=str(raw.get("category_id", "22")),
         made_for_kids=bool(raw.get("made_for_kids", False)),
         default_tags=list(raw.get("default_tags", [])),
+        stats_file=_resolve(base, raw["stats_file"]) if raw.get("stats_file") else None,
+        cache_dir=_resolve(base, raw.get("cache_dir", ".cache")),
+        days_ahead=int((raw.get("autopilot") or {}).get("days_ahead", 7)),
+        demo=bool(raw.get("demo", False)),
     )

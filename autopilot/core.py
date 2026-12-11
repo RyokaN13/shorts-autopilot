@@ -9,7 +9,8 @@ from .checks import Issue, check_all
 from .config import Config
 from .library import Video, scan
 from .planner import QueueItem, build_queue
-from .state import State
+from .state import State, utcnow
+from .stats import Stats, VideoStats
 
 
 @dataclass
@@ -89,7 +90,8 @@ def sync(cfg: Config, interactive: bool = True, open_browser: bool = True) -> di
     и больше не попадут в очередь загрузки. Сам канал не меняется."""
     snap = snapshot(cfg, use_probe=False)
     creds = youtube.credentials(cfg.secrets_dir, interactive, open_browser)
-    channel_name, channel = youtube.channel_videos(creds)
+    info, channel = youtube.channel_videos(creds)
+    channel_name = info.get("title", "")
     pairs, rest = match_channel(snap.videos, channel)
     tz = ZoneInfo(cfg.timezone)
     updated = 0
@@ -101,6 +103,19 @@ def sync(cfg: Config, interactive: bool = True, open_browser: bool = True) -> di
         snap.state.record(v.key, c["id"], c["title"], when.astimezone(tz),
                           source=old.source if old else "channel", privacy=c["privacy"], save=False)
         updated += 1
+    stats = Stats(cfg.stats_file)
+    old_stats = stats.videos
+    stats.fetched_at, stats.demo, stats.channel = utcnow(), False, info
+    stats.videos = {c["id"]: VideoStats(views=c["views"], likes=c["likes"], comments=c["comments"],
+                                        duration=c["duration"]) for c in channel}
+    for vid, s_ in stats.videos.items():  # досмотр из прошлого обновления не теряется
+        prev = old_stats.get(vid)
+        if prev:
+            s_.avg_view_pct, s_.avg_view_sec, s_.minutes = prev.avg_view_pct, prev.avg_view_sec, prev.minutes
+    stats.remember_day(datetime.now(tz).date().isoformat())
+    stats.save()
+    snap.state.meta["last_sync"] = utcnow()
+    snap.state.log("sync", f"Обновлено с YouTube: на канале {len(channel)}, совпало {len(pairs)}")
     snap.state.save()
     return {
         "channel": channel_name,
@@ -110,3 +125,22 @@ def sync(cfg: Config, interactive: bool = True, open_browser: bool = True) -> di
         "not_in_library": [c["title"] for c in rest],
         "not_on_channel": len(snap.videos) - len(pairs),
     }
+
+
+def skip(cfg: Config, key: str, reason: str = "") -> None:
+    """Не выкладывать ролик: он уходит из очереди, файлы остаются на месте."""
+    state = State(cfg.state_file)
+    if key not in {v.key for v in scan(cfg.library)}:
+        raise KeyError(f"нет ролика {key} в библиотеке")
+    if key in state.uploaded:
+        raise ValueError(f"{key} уже на YouTube — убрать его можно только в YouTube Studio")
+    state.skip(key, reason)
+    state.log("skip", f"Не выкладывать: {key}" + (f" — {reason}" if reason else ""))
+    state.save()
+
+
+def unskip(cfg: Config, key: str) -> None:
+    state = State(cfg.state_file)
+    state.unskip(key)
+    state.log("skip", f"Вернули в очередь: {key}")
+    state.save()

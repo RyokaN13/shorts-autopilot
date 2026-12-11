@@ -15,7 +15,7 @@ MIN_LEAD = timedelta(hours=1)
 @dataclass
 class QueueItem:
     video: Video
-    status: str                  # uploaded | planned | blocked
+    status: str                  # uploaded | planned | blocked | skipped
     publish_at: datetime | None
     issues: list[Issue] = field(default_factory=list)
     video_id: str | None = None
@@ -59,12 +59,14 @@ def rotate(videos: list[Video], prev_topic: str = "") -> list[Video]:
 
 def build_queue(videos: list[Video], issues: dict[str, list[Issue]], state: State,
                 cfg: Config, now: datetime) -> list[QueueItem]:
-    uploaded, pending, blocked = [], [], []
+    uploaded, pending, blocked, skipped = [], [], [], []
     for v in videos:
         rec = state.uploaded.get(v.key)
         if rec:
             uploaded.append(QueueItem(v, "uploaded", datetime.fromisoformat(rec.publish_at),
                                       issues.get(v.key, []), rec.video_id, rec))
+        elif v.key in state.skipped:
+            skipped.append(QueueItem(v, "skipped", None, issues.get(v.key, [])))
         elif any(i.level == "error" for i in issues.get(v.key, [])):
             blocked.append(QueueItem(v, "blocked", None, issues[v.key]))
         else:
@@ -80,4 +82,4 @@ def build_queue(videos: list[Video], issues: dict[str, list[Issue]], state: Stat
     ordered = rotate(pending, prev_topic)
     slots = next_slots(cfg, after, len(ordered))
     planned = [QueueItem(v, "planned", s, issues.get(v.key, [])) for v, s in zip(ordered, slots)]
-    return uploaded + planned + blocked
+    return uploaded + planned + blocked + skipped

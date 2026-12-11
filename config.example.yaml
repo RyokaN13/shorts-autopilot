@@ -1,10 +1,12 @@
 # Настройки по умолчанию — демо-библиотека (python demo/make_demo.py).
-# Для своего канала: скопируйте файл в config.yaml и поменяйте значения.
+# Для своего канала: скопируйте файл в config.yaml, уберите строку demo и поменяйте значения.
 # config.yaml в git не попадает.
 
+demo: true                     # демо: загрузка и обновление с YouTube выключены, статистика — образец
 channel: "Демо-канал"
 library: demo/library          # папка с роликами: одна подпапка — один ролик
-state_file: demo/state.json    # что уже загружено — защита от повторной загрузки
+state_file: demo/state.json    # что загружено и что исключено, журнал событий
+# stats_file: stats.json       # статистика с YouTube; по умолчанию рядом с state_file
 secrets_dir: secrets           # client_secret.json и token.json; в git не попадают
 timezone: Europe/Moscow
 
@@ -17,3 +19,6 @@ slots:                         # когда выходят ролики
 category_id: "26"              # 22 People & Blogs, 23 Comedy, 24 Entertainment, 26 Howto & Style
 made_for_kids: false
 default_tags: []               # теги, если у ролика нет своего tags.txt
+
+autopilot:
+  days_ahead: 7                # python -m autopilot run загружает ролики, чьи слоты — в ближайшие N дней
