@@ -1,0 +1,85 @@
+"""Командная строка: python -m autopilot <команда>.
+
+  check                 проверить ролики
+  plan                  показать очередь
+  upload --dry-run -n 3 что ушло бы на YouTube, без загрузки
+  upload -n 1 --yes     загрузить ближайшие ролики очереди
+  login                 войти в Google (откроется браузер)
+"""
+import argparse
+import json
+import sys
+
+from . import config as config_mod
+from . import core, youtube
+
+MONTHS = "янв фев мар апр мая июн июл авг сен окт ноя дек".split()
+DAYS = "пн вт ср чт пт сб вс".split()
+
+
+def when(dt) -> str:
+    return f"{DAYS[dt.weekday()]} {dt.day} {MONTHS[dt.month - 1]} {dt:%H:%M}" if dt else "—"
+
+
+def main(argv=None) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="python -m autopilot", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", help="путь к config.yaml (по умолчанию config.yaml или демо-настройки)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check")
+    sub.add_parser("plan")
+    up = sub.add_parser("upload")
+    up.add_argument("-n", type=int, default=1, help="сколько роликов загрузить")
+    up.add_argument("--dry-run", action="store_true", help="только показать, ничего не загружать")
+    up.add_argument("--yes", action="store_true", help="подтверждение настоящей загрузки")
+    sub.add_parser("login")
+    a = ap.parse_args(argv)
+
+    cfg = config_mod.load(a.config)
+    print(f"Настройки: {cfg.path.name} · библиотека: {cfg.library}")
+
+    if a.cmd == "login":
+        youtube.credentials(cfg.secrets_dir, interactive=True)
+        print("Вход выполнен, токен сохранён в", cfg.secrets_dir)
+        return 0
+
+    snap = core.snapshot(cfg)
+
+    if a.cmd == "check":
+        bad = 0
+        for v in snap.videos:
+            for i in snap.issues[v.key]:
+                bad += i.level == "error"
+                print(f"{'ОШИБКА' if i.level == 'error' else 'внимание'}  {v.key}: {i.text}")
+        print(f"Роликов: {len(snap.videos)}, с ошибками: {snap.count('blocked')}")
+        return 1 if bad else 0
+
+    if a.cmd == "plan":
+        for item in snap.queue:
+            mark = {"uploaded": "загружен", "planned": "в очереди", "blocked": "НЕ ПРОЙДЁТ"}[item.status]
+            topic = f" [{item.video.topic}]" if item.video.topic else ""
+            print(f"{when(item.publish_at):18} {mark:10} {item.video.title or item.video.key}{topic}")
+        return 0
+
+    if a.cmd == "upload":
+        if a.dry_run:
+            for item, body in core.dry_run(snap, a.n):
+                print(f"\n{item.video.key} → {when(item.publish_at)}  файл: {item.video.file.name}")
+                print(json.dumps(body, ensure_ascii=False, indent=2))
+            return 0
+        if not a.yes:
+            print("Это настоящая загрузка на YouTube. Добавьте --yes или начните с --dry-run.")
+            return 2
+        for r in core.upload_next(cfg, a.n):
+            if "error" in r:
+                print(f"ОШИБКА  {r['title']}: {r['error']}")
+                return 1
+            print(f"загружен  {r['title']} → https://studio.youtube.com/video/{r['video_id']}/edit"
+                  f"  выход {r['publish_at']}")
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
