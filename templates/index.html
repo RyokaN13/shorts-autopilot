@@ -19,13 +19,14 @@
 
 <section class="tiles">
   <div class="tile"><b>{{ snap.count('planned') }}</b><span>в очереди</span></div>
-  <div class="tile ok"><b>{{ snap.count('uploaded') }}</b><span>загружено на YouTube</span></div>
+  <div class="tile ok"><b>{{ snap.count('uploaded') }}</b><span>уже на YouTube</span></div>
   <div class="tile {{ 'bad' if snap.count('blocked') else '' }}"><b>{{ snap.count('blocked') }}</b><span>не пройдут проверку</span></div>
   <div class="tile"><b>{{ (snap.planned[0].publish_at | when) if snap.planned else '—' }}</b><span>следующий выход</span></div>
 </section>
 
 <section class="actions">
   <form method="get" action="{{ url_for('index') }}"><button>Проверить заново</button></form>
+  <form method="post" action="{{ url_for('sync') }}"><button>Сверить с каналом</button></form>
   <form method="post" action="{{ url_for('dry_run') }}">
     <label>Роликов <input type="number" name="n" min="1" max="20" value="{{ n }}"></label>
     <button>Пробный прогон</button>
@@ -63,7 +64,12 @@
     {% if item.video.topic %}<span class="chip">{{ item.video.topic }}</span>{% endif %}
   </div>
   {% if item.status == 'uploaded' %}
-    <div class="badge ok">{{ 'вышел' if item.publish_at < snap.now else 'запланирован на YouTube' }}</div>
+    {% set rec = item.record %}
+    {% if item.publish_at > snap.now and rec.privacy == 'private' %}<div class="badge ok">запланирован на YouTube</div>
+    {% elif rec.privacy == 'public' %}<div class="badge ok">вышел</div>
+    {% elif rec.privacy == 'unlisted' %}<div class="badge">доступ по ссылке</div>
+    {% else %}<div class="badge">приватный</div>{% endif %}
+    {% if rec.source == 'channel' %}<div class="found">найден на канале при сверке</div>{% endif %}
     <a href="https://studio.youtube.com/video/{{ item.video_id }}/edit" target="_blank">Открыть в Studio</a>
   {% elif item.status == 'planned' %}
     <div class="badge">ждёт загрузки</div>
@@ -78,8 +84,10 @@
 </article>
 {% endmacro %}
 
-{% for status, title in [('uploaded', 'Загружены'), ('planned', 'Очередь'), ('blocked', 'Не пройдут проверку')] %}
+{# Сначала то, что требует внимания; загруженные — последними, свежие сверху. #}
+{% for status, title in [('planned', 'Очередь'), ('blocked', 'Не пройдут проверку'), ('uploaded', 'Уже на YouTube')] %}
   {% set items = snap.queue | selectattr('status', 'equalto', status) | list %}
+  {% if status == 'uploaded' %}{% set items = items | reverse | list %}{% endif %}
   {% if items %}
   <h2>{{ title }} <span class="count">{{ items | length }}</span></h2>
   <section class="grid">{% for item in items %}{{ card(item) }}{% endfor %}</section>

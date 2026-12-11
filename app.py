@@ -46,6 +46,20 @@ def dry_run():
     return page(dry=core.dry_run(snap, n), n=n)
 
 
+@app.post("/sync")
+def sync():
+    try:
+        r = core.sync(config_mod.load())
+    except LoginNeeded as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("index"))
+    flash(f"Канал «{r['channel']}»: роликов {r['on_channel']}, совпало с библиотекой {r['matched']}, "
+          f"обновлено {r['updated']}. Ещё не на канале: {r['not_on_channel']}.", "ok")
+    if r["not_in_library"]:
+        flash("На канале, но не в библиотеке: " + "; ".join(r["not_in_library"][:10]), "warning")
+    return redirect(url_for("index"))
+
+
 @app.post("/upload")
 def upload():
     n = max(1, int(request.form.get("n", 1)))

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from .checks import Issue
 from .config import Config
 from .library import Video
-from .state import State
+from .state import State, Upload
 
 # YouTube должен успеть обработать ролик до выхода, поэтому ближайший слот — не раньше чем через час.
 MIN_LEAD = timedelta(hours=1)
@@ -19,6 +19,7 @@ class QueueItem:
     publish_at: datetime | None
     issues: list[Issue] = field(default_factory=list)
     video_id: str | None = None
+    record: Upload | None = None  # запись state.json для загруженных
 
     @property
     def has_errors(self) -> bool:
@@ -63,7 +64,7 @@ def build_queue(videos: list[Video], issues: dict[str, list[Issue]], state: Stat
         rec = state.uploaded.get(v.key)
         if rec:
             uploaded.append(QueueItem(v, "uploaded", datetime.fromisoformat(rec.publish_at),
-                                      issues.get(v.key, []), rec.video_id))
+                                      issues.get(v.key, []), rec.video_id, rec))
         elif any(i.level == "error" for i in issues.get(v.key, [])):
             blocked.append(QueueItem(v, "blocked", None, issues[v.key]))
         else:

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from autopilot.checks import check
+from autopilot.core import match_channel
 from autopilot.config import Config, Slot
 from autopilot.library import Video
 from autopilot.planner import build_queue, next_slots, rotate
@@ -98,3 +99,13 @@ def test_body_is_private_with_publish_at(tmp_path):
     assert body["status"]["publishAt"].endswith(".000Z")
     assert body["status"]["selfDeclaredMadeForKids"] is False
     assert "tags" not in body["snippet"]
+
+
+def test_match_channel_ignores_hashtags_quotes_case_and_spaces():
+    lib = [Video("1", Path("1"), None, 'Попросил ИИ "убрать воду"', "d"),
+           Video("2", Path("2"), None, "Ещё пять минут", "d")]
+    channel = [{"id": "A", "title": "попросил ии «убрать  воду» #ии #шортс", "privacy": "public", "when": None},
+               {"id": "B", "title": "Совсем другой ролик", "privacy": "public", "when": None}]
+    pairs, rest = match_channel(lib, channel)
+    assert [(v.key, c["id"]) for v, c in pairs] == [("1", "A")]
+    assert [c["id"] for c in rest] == ["B"]

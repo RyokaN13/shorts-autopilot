@@ -86,6 +86,7 @@ pre {
 .badge.ok { background: #183327; color: var(--ok); }
 .badge.bad { background: #3a1c1f; color: var(--bad); }
 .card a { color: #8ab4ff; font-size: 13px; }
+.found { color: var(--muted); font-size: 12px; }
 .issues { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .issues .warning { color: var(--warn); }
 .issues .error { color: var(--bad); }

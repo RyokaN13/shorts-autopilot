@@ -11,7 +11,9 @@ class Upload:
     video_id: str
     title: str
     publish_at: str   # ISO 8601 с часовым поясом
-    uploaded_at: str
+    uploaded_at: str  # когда запись появилась в state.json
+    source: str = "autopilot"  # autopilot — загрузил сервис, channel — найден на канале при сверке
+    privacy: str = "private"   # private / unlisted / public на момент записи
 
 
 class State:
@@ -22,15 +24,19 @@ class State:
             raw = json.loads(path.read_text(encoding="utf-8"))
             self.uploaded = {k: Upload(**v) for k, v in raw.get("uploaded", {}).items()}
 
-    def record(self, key: str, video_id: str, title: str, publish_at: datetime) -> Upload:
+    def record(self, key: str, video_id: str, title: str, publish_at: datetime,
+               source: str = "autopilot", privacy: str = "private", save: bool = True) -> Upload:
         up = Upload(
             video_id=video_id,
             title=title,
             publish_at=publish_at.isoformat(),
             uploaded_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            source=source,
+            privacy=privacy,
         )
         self.uploaded[key] = up
-        self.save()
+        if save:
+            self.save()
         return up
 
     def save(self) -> None:

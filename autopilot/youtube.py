@@ -5,7 +5,10 @@ from pathlib import Path
 from .config import Config
 from .library import Video
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",    # загрузка роликов
+    "https://www.googleapis.com/auth/youtube.readonly",  # сверка с тем, что уже есть на канале
+]
 
 
 class LoginNeeded(RuntimeError):
@@ -48,7 +51,10 @@ def credentials(secrets_dir: Path, interactive: bool = True, open_browser: bool 
 
     token = secrets_dir / "token.json"
     client = secrets_dir / "client_secret.json"
-    creds = Credentials.from_authorized_user_file(str(token), SCOPES) if token.exists() else None
+    # Без второго аргумента: иначе google-auth подставит SCOPES вместо прав, реально выданных при входе.
+    creds = Credentials.from_authorized_user_file(str(token)) if token.exists() else None
+    if creds and not creds.has_scopes(SCOPES):
+        creds = None  # прав в SCOPES стало больше, чем в сохранённом входе, — нужен новый вход
     if creds and creds.valid:
         return creds
     if creds and creds.expired and creds.refresh_token:
@@ -86,3 +92,34 @@ def upload(creds, video: Video, body: dict) -> str:
     while response is None:
         _, response = request.next_chunk()
     return response["id"]
+
+
+def channel_videos(creds) -> tuple[str, list[dict]]:
+    """Название канала и все его ролики, включая приватные и запланированные."""
+    from googleapiclient.discovery import build
+
+    youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
+    found = youtube.channels().list(part="snippet,contentDetails", mine=True).execute().get("items", [])
+    if not found:
+        return "", []
+    uploads = found[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    ids, page = [], None
+    while True:
+        resp = youtube.playlistItems().list(part="contentDetails", playlistId=uploads,
+                                            maxResults=50, pageToken=page).execute()
+        ids += [i["contentDetails"]["videoId"] for i in resp.get("items", [])]
+        page = resp.get("nextPageToken")
+        if not page:
+            break
+    videos = []
+    for k in range(0, len(ids), 50):
+        resp = youtube.videos().list(part="snippet,status", id=",".join(ids[k:k + 50])).execute()
+        for v in resp.get("items", []):
+            videos.append({
+                "id": v["id"],
+                "title": v["snippet"]["title"],
+                "privacy": v["status"]["privacyStatus"],
+                # запланированный ролик — publishAt, вышедший — publishedAt
+                "when": v["status"].get("publishAt") or v["snippet"].get("publishedAt"),
+            })
+    return found[0]["snippet"]["title"], videos

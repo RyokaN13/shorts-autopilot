@@ -4,6 +4,7 @@
   plan                  показать очередь
   upload --dry-run -n 3 что ушло бы на YouTube, без загрузки
   upload -n 1 --yes     загрузить ближайшие ролики очереди
+  sync [--no-browser]   сверить с каналом: что уже выложено
   login [--no-browser]  войти в Google (браузер или ссылка)
 """
 import argparse
@@ -33,6 +34,8 @@ def main(argv=None) -> int:
     up.add_argument("-n", type=int, default=1, help="сколько роликов загрузить")
     up.add_argument("--dry-run", action="store_true", help="только показать, ничего не загружать")
     up.add_argument("--yes", action="store_true", help="подтверждение настоящей загрузки")
+    sy = sub.add_parser("sync")
+    sy.add_argument("--no-browser", action="store_true", help="при входе напечатать ссылку")
     lg = sub.add_parser("login")
     lg.add_argument("--no-browser", action="store_true", help="не открывать браузер, напечатать ссылку")
     a = ap.parse_args(argv)
@@ -43,6 +46,14 @@ def main(argv=None) -> int:
     if a.cmd == "login":
         youtube.credentials(cfg.secrets_dir, interactive=True, open_browser=not a.no_browser)
         print("Вход выполнен, токен сохранён в", cfg.secrets_dir)
+        return 0
+
+    if a.cmd == "sync":
+        r = core.sync(cfg, interactive=True, open_browser=not a.no_browser)
+        print(f"Канал «{r['channel']}»: роликов {r['on_channel']}, совпало с библиотекой {r['matched']}, "
+              f"обновлено записей {r['updated']}; в библиотеке нет на канале: {r['not_on_channel']}")
+        for t in r["not_in_library"]:
+            print("  на канале, но не в библиотеке:", t)
         return 0
 
     snap = core.snapshot(cfg)
@@ -58,7 +69,7 @@ def main(argv=None) -> int:
 
     if a.cmd == "plan":
         for item in snap.queue:
-            mark = {"uploaded": "загружен", "planned": "в очереди", "blocked": "НЕ ПРОЙДЁТ"}[item.status]
+            mark = {"uploaded": "на YouTube", "planned": "в очереди", "blocked": "НЕ ПРОЙДЁТ"}[item.status]
             topic = f" [{item.video.topic}]" if item.video.topic else ""
             print(f"{when(item.publish_at):18} {mark:10} {item.video.title or item.video.key}{topic}")
         return 0
