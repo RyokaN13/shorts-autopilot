@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Ролики{% endblock %}
+{% block heading %}Ролики{% endblock %}
+{% block sub %}<p class="sub">Библиотека <code>{{ cfg.library | short }}</code> · {{ counts.all }} роликов</p>{% endblock %}
+{% macro qs(st=None, s=None, d=None, p=1) -%}
+{{ url_for('videos', status=st or status, q=q or None, sort=s or sort, dir=(d or ('desc' if desc else 'asc')), page=p if p > 1 else None) }}
+{%- endmacro %}
+{% macro th(key, label, cls='') %}
+{% set active = sort == key %}
+<th class="{{ cls }}" aria-sort="{{ ('descending' if desc else 'ascending') if active else 'none' }}">
+  <a href="{{ qs(s=key, d=('asc' if active and desc else 'desc')) }}">{{ label }}{% if active %} {{ '↓' if desc else '↑' }}{% endif %}</a></th>
+{% endmacro %}
+{% block content %}
+<nav class="tabs" aria-label="Статус">
+  {% for key, label in tabs %}
+  {% if counts[key] or key == 'all' %}
+  <a href="{{ qs(st=key) }}" class="{{ 'on' if status == key }}">{{ label }} <span class="n">{{ counts[key] }}</span></a>
+  {% endif %}
+  {% endfor %}
+</nav>
+
+<form class="filters" method="get" action="{{ url_for('videos') }}">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Поиск по названию, папке или теме" aria-label="Поиск">
+  <label>Сортировка
+    <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if key == sort }}>{{ label }}</option>{% endfor %}</select>
+  </label>
+  <select name="dir" aria-label="Направление"><option value="desc" {{ 'selected' if desc }}>по убыванию</option><option value="asc" {{ 'selected' if not desc }}>по возрастанию</option></select>
+  <button>Показать</button>
+  {% if q %}<a href="{{ url_for('videos', status=status) }}">сбросить поиск</a>{% endif %}
+</form>
+
+{% if shown %}
+<div class="panel flush">
+<table class="data">
+  <thead><tr>
+    <th class="thumb-col"></th>
+    {{ th('title', 'Ролик') }}
+    <th>Статус</th>
+    {{ th('date', 'Выход') }}
+    {{ th('views', 'Просмотры', 'r') }}
+    {{ th('likes', 'Лайки', 'r') }}
+    {{ th('comments', 'Комм.', 'r') }}
+    {{ th('er', 'Вовлеч.', 'r') }}
+    {{ th('retention', 'Досмотр', 'r') }}
+    {{ th('duration', 'Длина', 'r') }}
+  </tr></thead>
+  <tbody>
+  {% for r in shown %}
+  <tr>
+    <td class="thumb-col"><a href="{{ url_for('video', key=r.key) }}" tabindex="-1">{{ m.thumb(r.key, 'xs') }}</a></td>
+    <td class="title-col"><a href="{{ url_for('video', key=r.key) }}">{{ r.title }}</a>
+      <small><code>{{ r.key }}</code>{% if r.topic %} · {{ r.topic }}{% endif %}
+        {% if r.errors %} · <span class="bad">ошибок: {{ r.errors }}</span>{% elif r.warnings %} · <span class="warn">замечаний: {{ r.warnings }}</span>{% endif %}
+        {% if r.skip_reason %} · {{ r.skip_reason }}{% endif %}</small></td>
+    <td>{{ m.status(r) }}</td>
+    <td class="nowrap">{{ r.when | when if r.when else '—' }}</td>
+    <td class="r">{{ r.metric('views') | num }}</td>
+    <td class="r">{{ r.metric('likes') | num }}</td>
+    <td class="r">{{ r.metric('comments') | num }}</td>
+    <td class="r">{{ r.metric('er') | pct }}</td>
+    <td class="r">{{ (r.metric('retention') / 100) | pct(0) if r.metric('retention') is not none else '—' }}</td>
+    <td class="r">{{ r.duration | duration }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if pages > 1 %}
+<nav class="pager" aria-label="Страницы">
+  {% if page_no > 1 %}<a href="{{ qs(p=page_no - 1) }}">← назад</a>{% endif %}
+  {% for p in range(1, pages + 1) %}<a href="{{ qs(p=p) }}" class="{{ 'on' if p == page_no }}">{{ p }}</a>{% endfor %}
+  {% if page_no < pages %}<a href="{{ qs(p=page_no + 1) }}">дальше →</a>{% endif %}
+  <span class="muted">{{ (page_no - 1) * 50 + 1 }}–{{ (page_no - 1) * 50 + shown | length }} из {{ found | length }}</span>
+</nav>
+{% endif %}
+{% else %}
+<p class="empty panel">Ничего не найдено{% if q %} по запросу «{{ q }}»{% endif %}.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ row.title }}{% endblock %}
+{% block heading %}{{ row.title }}{% endblock %}
+{% block sub %}<p class="sub"><a href="{{ url_for('videos') }}">← Ролики</a> · <code>{{ row.key }}</code>{% if row.topic %} · тема «{{ row.topic }}»{% endif %}</p>{% endblock %}
+{% block content %}
+{% set s = row.stats %}
+<div class="video-grid">
+  <div class="player">
+    {% if row.item.video.file %}
+    <video controls preload="metadata" poster="{{ url_for('thumb', key=row.key) }}" src="{{ url_for('media_file', key=row.key) }}"></video>
+    {% else %}<div class="no-file">нет файла .mp4</div>{% endif %}
+  </div>
+
+  <div class="video-main">
+    <div class="facts">
+      {{ m.status(row) }}
+      <span>{{ row.when | when if row.when else 'не в расписании' }}</span>
+      <span>{{ row.duration | duration }}</span>
+      {% if row.item.record and row.item.record.source == 'channel' %}<span class="muted">найден на канале при обновлении</span>{% endif %}
+      {% if row.video_id %}
+      <a href="https://www.youtube.com/shorts/{{ row.video_id }}" target="_blank" rel="noopener">YouTube</a>
+      <a href="https://studio.youtube.com/video/{{ row.video_id }}/edit" target="_blank" rel="noopener">Studio</a>
+      {% endif %}
+    </div>
+
+    {% if s %}
+    <section class="tiles four">
+      {{ m.tile('Просмотры', s.views | num) }}
+      {{ m.tile('Лайки и комментарии', (s.likes + s.comments) | num, (s.likes | num) ~ ' лайков · ' ~ (s.comments | num) ~ ' комм.') }}
+      {{ m.tile('Вовлечённость', s.engagement | pct, 'на 100 просмотров') }}
+      {{ m.tile('Досмотр', (s.avg_view_pct / 100) | pct(0) if s.avg_view_pct is not none else '—',
+                ('в среднем ' ~ (s.avg_view_sec | duration) ~ ' из ' ~ (s.duration | duration)) if s.avg_view_sec else 'нужна YouTube Analytics API') }}
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Рост просмотров</h2><span class="muted">по дням обновлений с YouTube</span></div>
+      {% if growth_chart %}{{ growth_chart }}
+      {% else %}<p class="empty">Пока одна точка ({{ growth[0][0] | dt | day(true) if growth else 'нет данных' }}). Рост появится после следующих обновлений — например, когда автопилот запускается каждый день.</p>{% endif %}
+    </section>
+    {% elif row.status in ('published', 'scheduled', 'private') %}
+    <p class="empty panel">Статистики ещё нет — нажмите «Обновить с YouTube».</p>
+    {% endif %}
+
+    <section class="panel">
+      <h2>Проверка</h2>
+      {% if row.issues %}
+      <ul class="issues">{% for i in row.issues %}<li class="{{ i.level }}">{{ m.alert_icon('critical' if i.level == 'error' else 'warning') }}{{ 'Ошибка' if i.level == 'error' else 'Замечание' }}: {{ i.text }}</li>{% endfor %}</ul>
+      {% else %}<p class="ok-line">Замечаний нет: название, описание и видео подходят для YouTube Shorts.</p>{% endif %}
+    </section>
+
+    {% if row.status == 'queued' %}
+    <section class="panel actions-panel">
+      <h2>Загрузить в слот {{ row.when | when }}</h2>
+      <p class="muted">Ролик уйдёт на YouTube приватным с датой выхода и выйдет сам. Остальная очередь останется в своих слотах.</p>
+      <form method="post" action="{{ url_for('video_upload', key=row.key) }}" class="danger inline">
+        <label class="confirm"><input type="checkbox" name="confirm" value="yes"> Да, загрузить на YouTube</label>
+        <button {{ 'disabled' if cfg.demo }}>Загрузить</button>
+      </form>
+      <details><summary>Что уйдёт в YouTube (videos.insert)</summary><pre>{{ body | pretty }}</pre></details>
+    </section>
+    {% endif %}
+
+    {% if row.status in ('queued', 'blocked') %}
+    <section class="panel">
+      <h2>Не выкладывать</h2>
+      <form method="post" action="{{ url_for('video_skip', key=row.key) }}" class="inline">
+        <input type="text" name="reason" placeholder="Причина, например «ролик не получился»" aria-label="Причина">
+        <button>Убрать из очереди</button>
+      </form>
+      <p class="muted">Файлы останутся на месте, следующий ролик займёт слот.</p>
+    </section>
+    {% elif row.status == 'skipped' %}
+    <section class="panel">
+      <h2>Не выкладывать</h2>
+      <p>{{ row.skip_reason or 'Причина не указана.' }}</p>
+      <form method="post" action="{{ url_for('video_unskip', key=row.key) }}"><button>Вернуть в очередь</button></form>
+    </section>
+    {% endif %}
+
+    <section class="panel">
+      <h2>Описание</h2>
+      {% if row.item.video.description %}<pre class="desc">{{ row.item.video.description }}</pre>{% else %}<p class="empty">Нет описания.</p>{% endif %}
+      {% if row.item.video.tags %}<p class="muted">Теги: {{ row.item.video.tags | join(', ') }}</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

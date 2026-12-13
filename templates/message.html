@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}<p class="panel empty">{{ text }} <a href="{{ url_for('overview') }}">На обзор →</a></p>{% endblock %}

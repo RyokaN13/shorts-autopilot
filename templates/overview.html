@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Обзор{% endblock %}
+{% block heading %}Обзор канала{% endblock %}
+{% block sub %}<p class="sub">{{ counts.published }} вышло · {{ counts.scheduled }} запланировано на YouTube · {{ counts.queued }} в очереди{% if until %} — хватит до {{ until | day_full }}{% endif %}</p>{% endblock %}
+{% block content %}
+
+{% if alerts %}
+<section class="panel alerts">
+  <h2>Требует внимания</h2>
+  <ul>
+    {% for a in alerts %}
+    <li class="alert {{ a.level }}">{{ m.alert_icon(a.level) }}<span>{{ a.text }}</span>
+      {% if a.link %}<a href="{{ a.link }}">{{ a.action or 'Открыть' }} →</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="tiles six">
+  {% for k in kpis %}{{ m.tile(k.label, k.value, k.note, k.hint, sparks[loop.index0]) }}{% endfor %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Просмотры каждого ролика по дате выхода</h2>
+    <span class="muted">{{ counts.published }} роликов · пунктир — медиана · столбец открывает карточку ролика</span>
+  </div>
+  {% if bars %}{{ bars }}
+  <p class="table-link"><a href="{{ url_for('videos', status='published', sort='views') }}">Те же данные таблицей →</a></p>
+  {% else %}<p class="empty">Статистика появится после «Обновить с YouTube», когда на канале будут вышедшие ролики.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Просмотры канала по дням</h2>
+    {% if daily %}<span class="muted">YouTube Analytics · {{ stats.analytics.note }}</span>{% endif %}
+  </div>
+  {% if daily_chart %}{{ daily_chart }}
+  <details class="table-view"><summary>Таблица по дням</summary>
+    <table class="data compact"><thead><tr><th>День</th><th class="r">Просмотры</th><th class="r">Минуты просмотра</th><th class="r">Подписчики</th></tr></thead>
+    <tbody>{% for d in daily | reverse %}<tr><td>{{ d.date | dt | day(true) }}</td><td class="r">{{ d.views | num }}</td><td class="r">{{ d.minutes | num }}</td><td class="r">{{ '%+d' % d.subs }}</td></tr>{% endfor %}</tbody></table>
+  </details>
+  {% else %}
+  <p class="empty">Нужна YouTube Analytics API: включите её в Google Cloud и войдите заново
+    (<code>python -m autopilot login --no-browser</code>), затем «Обновить с YouTube». Подробнее — <a href="{{ url_for('settings') }}">Настройки</a>.</p>
+  {% endif %}
+</section>
+
+<div class="cols">
+  <section class="panel">
+    <h2>Самые просматриваемые</h2>
+    {% if top %}
+    <ol class="list">
+      {% for r in top %}
+      <li><a href="{{ url_for('video', key=r.key) }}">{{ m.thumb(r.key, 'sm') }}<span class="t">{{ r.title }}<small>{{ r.when | day(true) }}</small></span><b>{{ r.stats.views | num }}</b></a></li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="empty">Пока нет вышедших роликов со статистикой.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Ближайшие выходы</h2>
+    {% if upcoming %}
+    <ol class="list">
+      {% for r in upcoming %}
+      <li><a href="{{ url_for('video', key=r.key) }}">{{ m.thumb(r.key, 'sm') }}<span class="t">{{ r.title }}<small>{{ r.when | when }}</small></span>{{ m.status(r) }}</a></li>
+      {% endfor %}
+    </ol>
+    <p class="table-link"><a href="{{ url_for('schedule') }}">Всё расписание →</a></p>
+    {% else %}<p class="empty">Очередь пуста — добавьте ролики в папку библиотеки.</p>{% endif %}
+  </section>
+</div>
+
+{% if topic_chart %}
+<section class="panel narrow">
+  <div class="panel-head"><h2>Медиана просмотров по темам</h2><span class="muted">тема — из topic.txt ролика</span></div>
+  {{ topic_chart }}
+</section>
+{% endif %}
+{% endblock %}

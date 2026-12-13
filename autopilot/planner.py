@@ -1,4 +1,10 @@
-"""Очередь публикаций: слоты из расписания + правило "одна тема не подряд"."""
+"""Очередь публикаций: слоты из расписания + правило "одна тема не подряд".
+
+Слот занят, если на его день на YouTube уже запланирован ролик: в день с одним слотом —
+один ролик, с двумя — два. Так ролик, загруженный вне очереди, не оставляет дыр в расписании.
+"""
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -26,24 +32,46 @@ class QueueItem:
         return any(i.level == "error" for i in self.issues)
 
 
-def next_slots(cfg: Config, after: datetime, count: int) -> list[datetime]:
-    """count ближайших слотов расписания строго после after."""
+def iter_slots(cfg: Config, after: datetime) -> Iterator[datetime]:
+    """Слоты расписания строго после after, по порядку, без конца."""
     tz = ZoneInfo(cfg.timezone)
     after = after.astimezone(tz)
     day = after.date()
     if cfg.start_date:
         day = max(day, date.fromisoformat(cfg.start_date))
-    result: list[datetime] = []
-    while len(result) < count:
+    while True:
         for slot in cfg.slots:
             if day.weekday() != slot.weekday:
                 continue
             hh, mm = (int(x) for x in slot.time.split(":"))
             moment = datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz)
             if moment > after:
-                result.append(moment)
+                yield moment
         day += timedelta(days=1)
-    return result[:count]
+
+
+def next_slots(cfg: Config, after: datetime, count: int) -> list[datetime]:
+    """count ближайших слотов расписания строго после after."""
+    slots = iter_slots(cfg, after)
+    return [next(slots) for _ in range(count)]
+
+
+def free_slots(cfg: Config, after: datetime, count: int, scheduled: list[datetime]) -> list[datetime]:
+    """count ближайших слотов, не занятых роликами, уже запланированными на YouTube."""
+    if count <= 0:
+        return []
+    tz = ZoneInfo(cfg.timezone)
+    busy = Counter(d.astimezone(tz).date() for d in scheduled)
+    used: Counter = Counter()
+    result = []
+    for s in iter_slots(cfg, after):
+        d = s.date()
+        if used[d] < busy[d]:
+            used[d] += 1
+            continue
+        result.append(s)
+        if len(result) == count:
+            return result
 
 
 def rotate(videos: list[Video], prev_topic: str = "") -> list[Video]:
@@ -73,13 +101,12 @@ def build_queue(videos: list[Video], issues: dict[str, list[Issue]], state: Stat
             pending.append(v)
 
     uploaded.sort(key=lambda i: i.publish_at)
-    after = now + MIN_LEAD
-    prev_topic = ""
-    if uploaded:
-        after = max(after, uploaded[-1].publish_at)
-        prev_topic = uploaded[-1].video.topic
+    prev_topic = uploaded[-1].video.topic if uploaded else ""
+    today = now.astimezone(ZoneInfo(cfg.timezone)).date()
+    # и уже вышедшие сегодня: в день с одним слотом второй ролик не ставим
+    scheduled = [i.publish_at for i in uploaded if i.publish_at.astimezone(ZoneInfo(cfg.timezone)).date() >= today]
 
     ordered = rotate(pending, prev_topic)
-    slots = next_slots(cfg, after, len(ordered))
+    slots = free_slots(cfg, now + MIN_LEAD, len(ordered), scheduled)
     planned = [QueueItem(v, "planned", s, issues.get(v.key, [])) for v, s in zip(ordered, slots)]
     return uploaded + planned + blocked + skipped

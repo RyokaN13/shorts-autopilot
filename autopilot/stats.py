@@ -5,6 +5,7 @@
 channel   — подписчики, просмотры и число роликов канала (YouTube Data API);
 videos    — просмотры, лайки, комментарии каждого ролика; досмотр — из YouTube Analytics API;
 history   — просмотры роликов на каждый день обновления: из них строится рост;
+channel_history — подписчики и просмотры канала на каждый день обновления;
 daily     — просмотры канала по дням (YouTube Analytics API);
 analytics — доступна ли аналитика: ok | no_scope | disabled | error.
 """
@@ -45,6 +46,7 @@ class Stats:
             for vid, s in raw.get("videos", {}).items()
         }
         self.history: dict[str, dict[str, int]] = raw.get("history", {})
+        self.channel_history: dict[str, dict] = raw.get("channel_history", {})
         self.daily: list[dict] = raw.get("daily", [])
         self.analytics: dict = raw.get("analytics", {"status": "unknown", "note": ""})
 
@@ -55,8 +57,10 @@ class Stats:
     def remember_day(self, day: str) -> None:
         """Снимок просмотров на день обновления; старше HISTORY_DAYS — удаляется."""
         self.history[day] = {vid: s.views for vid, s in self.videos.items()}
-        for old in sorted(self.history)[:-HISTORY_DAYS]:
-            del self.history[old]
+        self.channel_history[day] = {k: self.channel.get(k, 0) for k in ("subscribers", "views", "videos")}
+        for book in (self.history, self.channel_history):
+            for old in sorted(book)[:-HISTORY_DAYS]:
+                del book[old]
 
     def growth(self, video_id: str) -> list[tuple[str, int]]:
         """Просмотры ролика по дням обновлений."""
@@ -69,6 +73,7 @@ class Stats:
             "channel": self.channel,
             "videos": {vid: asdict(s) for vid, s in self.videos.items()},
             "history": self.history,
+            "channel_history": self.channel_history,
             "daily": self.daily,
             "analytics": self.analytics,
         }

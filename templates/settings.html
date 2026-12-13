@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Настройки{% endblock %}
+{% block heading %}Настройки{% endblock %}
+{% block sub %}<p class="sub">Файл <code>{{ cfg.path.name }}</code> — меняется в редакторе, страница перечитывает его при каждом открытии</p>{% endblock %}
+{% macro yes(v, ok='есть', no='нет') %}<span class="st st-{{ 'published' if v else 'blocked' }}"><i aria-hidden="true"></i>{{ ok if v else no }}</span>{% endmacro %}
+{% block content %}
+<div class="cols">
+  <section class="panel">
+    <h2>Вход Google</h2>
+    {% if cfg.demo %}
+    <p class="muted">В демо вход не нужен: к Google сервис не обращается. Для своего канала положите ключ приложения
+      в <code>secrets/client_secret.json</code> и войдите — здесь появятся выданные права и срок входа.</p>
+    {% else %}
+    <table class="kv">
+      <tr><th>Ключ приложения</th><td>{{ yes(login.client) }} <code>secrets/client_secret.json</code></td></tr>
+      <tr><th>Вход</th><td>{{ yes(login.token, 'выполнен', 'не выполнен') }}{% if login.login_at %} · {{ login.login_at | ago(now) }}{% endif %}</td></tr>
+      <tr><th>Загрузка роликов</th><td>{{ yes(login.has.upload, 'разрешена', 'не выдана') }}</td></tr>
+      <tr><th>Чтение канала</th><td>{{ yes(login.has.readonly, 'разрешено', 'не выдано') }}</td></tr>
+      <tr><th>Аналитика</th><td>{{ yes(login.has.analytics, 'разрешена', 'не выдана') }} <span class="muted">досмотр и просмотры по дням</span></td></tr>
+      {% if login.expires %}<tr><th>Вход действует до</th><td>≈ {{ login.expires | when }} <span class="muted">у приложения в режиме Testing — 7 дней</span></td></tr>{% endif %}
+    </table>
+    {% endif %}
+    <p class="muted">Войти или выдать новые права: <code>python -m autopilot login --no-browser</code> — напечатает ссылку, её можно
+      открыть в браузере, где вы вошли в аккаунт канала. Сервис не может менять или удалять ролики на канале.</p>
+  </section>
+
+  <section class="panel">
+    <h2>YouTube Analytics</h2>
+    {% set st = stats.analytics.status %}
+    <p>{{ yes(st == 'ok', 'работает', {'no_scope': 'нет права', 'disabled': 'API не включена', 'error': 'ошибка', 'unknown': 'не запрашивали'}.get(st, st)) }}
+      {% if stats.analytics.note %}<span class="muted">{{ stats.analytics.note }}</span>{% endif %}</p>
+    {% if st != 'ok' %}
+    <ol class="steps">
+      <li>Google Cloud Console → APIs &amp; Services → Library → <b>YouTube Analytics API</b> → Enable.</li>
+      <li><code>python -m autopilot login --no-browser</code> — отметить право на просмотр отчётов YouTube Analytics.</li>
+      <li>«Обновить с YouTube» — появятся досмотр и просмотры канала по дням.</li>
+    </ol>
+    {% endif %}
+    <p class="muted">Последнее обновление: {{ stats.fetched_at | ago(now) }}{% if stats.history %} · дней в истории: {{ stats.history | length }}{% endif %}</p>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Конфигурация</h2>
+  <table class="kv">
+    <tr><th>Канал</th><td>{{ cfg.channel }}{% if stats.channel.title and stats.channel.title != cfg.channel %} <span class="muted">на YouTube: {{ stats.channel.title }}</span>{% endif %}</td></tr>
+    <tr><th>Библиотека</th><td><code>{{ cfg.library | short }}</code> · {{ counts.all }} роликов</td></tr>
+    <tr><th>Состояние и статистика</th><td><code>{{ cfg.state_file | short }}</code> · <code>{{ cfg.stats_file | short }}</code></td></tr>
+    <tr><th>Слоты</th><td>{% for s in cfg.slots %}<span class="chip">{{ DAYS[s.weekday] }} {{ s.time }}</span>{% endfor %} {{ cfg.timezone }}</td></tr>
+    <tr><th>Первый выход не раньше</th><td>{{ cfg.start_date or '—' }}</td></tr>
+    <tr><th>Категория YouTube</th><td>{{ cfg.category_id }} · {{ 'для детей' if cfg.made_for_kids else 'не для детей' }}</td></tr>
+    <tr><th>Теги по умолчанию</th><td>{{ cfg.default_tags | join(', ') or '—' }}</td></tr>
+    <tr><th>Автопилот</th><td>загружает на {{ cfg.days_ahead }} дн. вперёд</td></tr>
+    <tr><th>Режим</th><td>{{ 'демо — YouTube выключен' if cfg.demo else 'свой канал' }}</td></tr>
+  </table>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Журнал</h2>
+    <nav class="tabs small">
+      {% for k, label in [('', 'Все'), ('upload', 'Загрузки'), ('autopilot', 'Автопилот'), ('sync', 'Обновления'), ('skip', 'Исключения'), ('error', 'Ошибки')] %}
+      <a href="{{ url_for('settings', kind=k or None) }}" class="{{ 'on' if kind == k }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% if events %}
+  <table class="data compact log">
+    <tbody>{% for e in events %}
+    <tr><td class="nowrap muted">{{ e.at | local(cfg.timezone) | when }}</td><td><span class="kind k-{{ e.kind }}">{{ {'upload': 'загрузка', 'autopilot': 'автопилот', 'sync': 'обновление', 'skip': 'исключение', 'error': 'ошибка'}.get(e.kind, e.kind) }}</span></td><td>{{ e.text }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="empty">Записей нет.</p>{% endif %}
+</section>
+{% endblock %}

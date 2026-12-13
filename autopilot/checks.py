@@ -44,7 +44,8 @@ def probe(path) -> dict | None:
     }
 
 
-def check(video: Video, title_counts: Counter, use_probe: bool = True) -> list[Issue]:
+def check(video: Video, title_counts: Counter, info: dict | None = None) -> list[Issue]:
+    """info — результат probe() для файла ролика; None — видео не проверяем (нет ffprobe или не нужно)."""
     issues = []
     err = lambda t: issues.append(Issue("error", t))
     warn = lambda t: issues.append(Issue("warning", t))
@@ -75,11 +76,10 @@ def check(video: Video, title_counts: Counter, use_probe: bool = True) -> list[I
     if len(hashtags) > HASHTAGS_MAX:
         err(f"{len(hashtags)} хештегов — больше {HASHTAGS_MAX}, YouTube проигнорирует все")
 
-    if use_probe and video.file is not None:
-        info = probe(video.file)
-        if info and info.get("broken"):
+    if info and video.file is not None:
+        if info.get("broken"):
             err("ffprobe не может прочитать видео")
-        elif info:
+        else:
             if info["duration"] > SHORTS_MAX_SECONDS:
                 warn(f"длиннее 3 минут ({info['duration']:.0f} с) — выйдет обычным видео, не Shorts")
             if info["width"] and info["height"] and info["width"] > info["height"]:
@@ -88,6 +88,8 @@ def check(video: Video, title_counts: Counter, use_probe: bool = True) -> list[I
     return issues
 
 
-def check_all(videos: list[Video], use_probe: bool = True) -> dict[str, list[Issue]]:
+def check_all(videos: list[Video], probes: dict | None = None) -> dict[str, list[Issue]]:
+    """probes: путь файла → результат probe() (см. media.probe_all); без него видео не проверяется."""
+    probes = probes or {}
     counts = Counter(v.title.casefold() for v in videos if v.title)
-    return {v.key: check(v, counts, use_probe) for v in videos}
+    return {v.key: check(v, counts, probes.get(str(v.file)) if v.file else None) for v in videos}

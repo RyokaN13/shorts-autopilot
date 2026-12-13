@@ -1,0 +1,11 @@
+{% macro status(r) %}<span class="st st-{{ r.status }}"><i aria-hidden="true"></i>{{ r.label }}</span>{% endmacro %}
+{% macro thumb(key, cls='') %}<span class="thumb {{ cls }}"><img src="{{ url_for('thumb', key=key) }}" alt="" loading="lazy" onerror="this.remove()"></span>{% endmacro %}
+{% macro alert_icon(level) %}<span class="ai ai-{{ level }}" aria-label="{{ {'critical': 'важно', 'warning': 'внимание', 'info': 'к сведению'}[level] }}">{{ {'critical': '!', 'warning': '!', 'info': 'i'}[level] }}</span>{% endmacro %}
+{% macro tile(label, value, note='', hint='', spark='') %}
+<div class="tile" {% if hint %}title="{{ hint }}"{% endif %}>
+  <span class="label">{{ label }}</span>
+  <b>{{ value }}</b>
+  {% if note %}<span class="note">{{ note }}</span>{% endif %}
+  {{ spark }}
+</div>
+{% endmacro %}

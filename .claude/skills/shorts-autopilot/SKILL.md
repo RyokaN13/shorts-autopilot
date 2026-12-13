@@ -13,22 +13,28 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash(python *), Bash(.venv/*), Bas
 ## Как устроен проект
 
 Папка с роликами (одна подпапка — один ролик: `video.mp4`, `title.txt`, `description.txt`,
-`topic.txt`) → `library.scan` → `checks.check_all` → `planner.build_queue` (слоты из `config.yaml`,
-одна тема не подряд) → `youtube.upload` (private + publishAt) → `state.json`. `core.sync` сверяет
-библиотеку с каналом по названию и отмечает выложенные в `state.json` (`source: channel`).
+`topic.txt`) → `library.scan` → `media.probe_all` (ffprobe с кэшем) → `checks.check_all` →
+`planner.build_queue` (свободные слоты из `config.yaml`, одна тема не подряд) → `youtube.upload`
+(private + publishAt) → `state.json` + журнал. `core.sync` сверяет библиотеку с каналом по названию,
+отмечает выложенные (`source: channel`) и пишет статистику и аналитику в `stats.json`.
+`core.autopilot` = sync + загрузка роликов со слотами в ближайшие `days_ahead` дней.
+Страница не ходит в YouTube: `dashboard.py` собирает всё из библиотеки, `state.json` и `stats.json`.
 
 | Файл | За что отвечает |
 |---|---|
 | `autopilot/config.py` | Настройки: `--config` → `AUTOPILOT_CONFIG` → `config.yaml` → `config.example.yaml` (демо) |
 | `autopilot/library.py` | Сканирование папки с роликами |
 | `autopilot/checks.py` | Правила YouTube: 100 символов в названии, 5000 байт в описании, `<` `>`, 15 хештегов, Shorts до 3 минут и не горизонтальные |
-| `autopilot/planner.py` | Слоты расписания, `MIN_LEAD` = 1 час, чередование тем |
-| `autopilot/youtube.py` | Вход Google OAuth (`secrets/`), права upload + readonly, тело запроса, загрузка, список роликов канала |
-| `autopilot/core.py` | Общий сценарий: snapshot, dry_run, upload_next, sync (сверка с каналом) |
+| `autopilot/media.py` | Кэш ffprobe (`.cache/probe.json`, параллельно), превью кадра `.cache/thumbs/<key>.jpg` |
+| `autopilot/planner.py` | Слоты расписания, `MIN_LEAD` = 1 час, занятые дни, чередование тем |
+| `autopilot/state.py`, `stats.py` | `state.json` (загружено, исключено, meta, events) и `stats.json` (канал, ролики, история по дням, аналитика) |
+| `autopilot/youtube.py` | Вход Google OAuth (`secrets/`), права upload + readonly (+ yt-analytics.readonly), загрузка, ролики канала, аналитика |
+| `autopilot/core.py` | Общий сценарий: snapshot, dry_run, upload_items/next/one, due, autopilot, sync, skip; `DemoMode` при `demo: true` |
+| `autopilot/dashboard.py`, `charts.py`, `fmt.py` | Статусы строк, показатели, календарь, «требует внимания»; графики SVG; числа и даты по-русски |
 | `autopilot/__main__.py` | Командная строка |
-| `app.py`, `templates/`, `static/` | Страница на Flask, 127.0.0.1:5000 (`AUTOPILOT_PORT` меняет порт) |
-| `demo/make_demo.py` | Демо-библиотека: 7 роликов, два с ошибками (нужен ffmpeg) |
-| `tests/` | pytest без сети |
+| `app.py`, `templates/`, `static/` | Страница на Flask, 127.0.0.1:5000 (`AUTOPILOT_PORT` меняет порт); шаблоны перечитываются только после перезапуска |
+| `demo/make_demo.py` | Демо-канал: 120 роликов, `demo/state.json`, `demo/stats.json` с выдуманной статистикой (нужен ffmpeg) |
+| `tests/` | pytest без сети, включая смоук всех страниц |
 
 ## Развернуть у себя
 
@@ -49,10 +55,14 @@ python -m venv .venv
 
 1. Найди модуль по таблице выше. Логику держи в `autopilot/`, а `app.py` и `__main__.py` оставь
    тонкими: оба вызывают `core`.
-2. Новое правило проверки — в `checks.py`, с тестом в `tests/test_autopilot.py`.
+2. Новое правило проверки — в `checks.py`, с тестом в `tests/test_autopilot.py`. Новый показатель или
+   статус — в `dashboard.py`; новый график — в `charts.py` (один цвет серии `--series`, подписи цветом
+   текста, подсказки через `data-tip`).
 3. После правки: `.venv/Scripts/python -m pytest -q`, затем `python -m autopilot check` и
    `python -m autopilot plan` на демо (`AUTOPILOT_CONFIG=config.example.yaml`).
-4. Поменялось поведение или интерфейс — обнови README и скрины в `images/`.
+4. Поменялось поведение или интерфейс — обнови README и скрины в `images/`. Скрины — только с демо
+   (`AUTOPILOT_CONFIG=config.example.yaml`), без цифр настоящего канала: headless Chrome
+   `--screenshot --window-size=1440,1300 --no-proxy-server` по адресу запущенной страницы.
 
 ## Проверить ошибки
 
@@ -66,6 +76,10 @@ python -m venv .venv
   кавычки, регистр и лишние пробелы, остальное должно совпадать.
 - `quotaExceeded` — дневная квота загрузок (100 в день на проект), продолжить завтра.
 - Ролик "не пройдёт" — замечания в карточке; это ошибки `checks.py`, а не YouTube.
+- Нет досмотра и графика по дням — `stats.analytics.status`: `no_scope` (войти заново с правом аналитики),
+  `disabled` (включить YouTube Analytics API в Google Cloud), `error` (текст в `note`).
+- Автопилот ничего не загрузил — журнал на странице «Настройки» и `autopilot.log`: при ошибке обновления
+  он намеренно останавливается до загрузки.
 
 ## Подготовить к публикации на GitHub
 
@@ -78,6 +92,8 @@ python -m venv .venv
 
 ## Нельзя без явного "да" пользователя
 
-- Настоящая загрузка: кнопка "Загрузить" или `upload --yes`. Сначала — сверка с каналом, пробный прогон и вопрос.
+- Настоящая загрузка: кнопки "Загрузить", "Загрузить в слот", "Запустить автопилот", `upload --yes`,
+  `run --yes`. Сначала — обновление с YouTube, пробный прогон и вопрос.
+- Создание задачи в Планировщике задач — команду показать, создаёт пользователь.
 - Коммит и push. Создание репозитория на GitHub.
 - Удаление роликов на YouTube и правка `state.json` руками.

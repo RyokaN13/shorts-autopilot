@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Shorts Autopilot</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+{% set counts = counts | default({}) %}
+<aside class="side">
+  <a class="brand" href="{{ url_for('overview') }}"><span class="logo" aria-hidden="true">▶</span>Shorts Autopilot</a>
+  <div class="channel">{{ cfg.channel }}</div>
+  <nav>
+    <a href="{{ url_for('overview') }}" class="{{ 'on' if page == 'overview' }}">Обзор</a>
+    <a href="{{ url_for('videos') }}" class="{{ 'on' if page == 'videos' }}">Ролики <span class="n">{{ counts.get('all', '') }}</span></a>
+    <a href="{{ url_for('schedule') }}" class="{{ 'on' if page == 'schedule' }}">Расписание <span class="n">{{ counts.get('queued', '') }}</span></a>
+    <a href="{{ url_for('settings') }}" class="{{ 'on' if page == 'settings' }}">Настройки</a>
+  </nav>
+  <div class="side-foot">
+    <div>Выход: {% for s in cfg.slots %}{{ DAYS[s.weekday] }} {{ s.time }}{{ ", " if not loop.last }}{% endfor %}</div>
+    <div>{{ cfg.timezone }}</div>
+  </div>
+</aside>
+<main>
+  <header class="bar">
+    <div>
+      <h1>{% block heading %}{% endblock %}</h1>
+      {% block sub %}{% endblock %}
+    </div>
+    {% if last_sync is defined %}
+    <form method="post" action="{{ url_for('sync') }}" class="sync">
+      <span class="muted" title="{{ last_sync or '' }}">{{ 'демо-данные' if cfg.demo else 'обновлено ' ~ (last_sync | ago(now)) if last_sync else 'с YouTube ещё не обновлялись' }}</span>
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <button {{ 'disabled title="В демо обращения к YouTube выключены"' | safe if cfg.demo }}>Обновить с YouTube</button>
+    </form>
+    {% endif %}
+  </header>
+  {% if cfg.demo %}
+  <div class="banner">Демо-данные: ролики-заглушки и выдуманная статистика, чтобы посмотреть сервис без своего канала.
+    Загрузка и обновление с YouTube выключены. Свой канал — <code>config.yaml</code>, см. README.</div>
+  {% endif %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+</body>
+</html>
